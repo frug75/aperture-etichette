@@ -12,6 +12,7 @@ main{max-width:520px;margin:0 auto;padding:16px}
 .entro{font-size:15px}.data{font-size:30px;font-weight:800}.avviso{margin-top:8px;font-weight:700}
 dl{margin:0;padding:12px 20px 18px}dt{color:#5d6b6a;font-size:14px;margin-top:10px}dd{margin:0;font-weight:600}
 .piede{color:#8a9796;font-size:13px;text-align:center;margin:14px 0}.muto{color:#5d6b6a}
+.riserva{background:#ffe0a3;color:#4a3000;border-radius:8px;padding:8px 10px;margin:10px 0 0;font-weight:600;font-size:.9rem;line-height:1.35}
 </style></head>
 <body><main><div class="card" id="c"><div class="top"><div class="nome">Carico l’etichetta…</div></div></div><p class="piede" id="p"></p></main>
 <script src="cripto.js"></script>
@@ -21,8 +22,12 @@ dl{margin:0;padding:12px 20px 18px}dt{color:#5d6b6a;font-size:14px;margin-top:10
   const el = (t, cl, testo) => { const e = document.createElement(t); if (cl) e.className = cl; if (testo != null) e.textContent = testo; return e; };
   const CONS = { frigo: 'In frigorifero (0-4 °C)', ambiente: 'A temperatura ambiente', congelatore: 'In congelatore (-18 °C)' };
   const EV = { apertura: 'Aperto il', scongelamento: 'Scongelato il', preparazione: 'Preparato il' };
+  // 3.3.0 (G3): se la pagina usa la copia di riserva (raw.githubusercontent, può essere vecchia di qualche minuto) lo dice, in alto, su fondo ambra
+  let RISERVA = null;
+  const oraCopia = ms => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+  const avvisoRiserva = () => RISERVA ? el('div', 'riserva', 'Etichetta forse non aggiornata (copia delle ' + oraCopia(RISERVA) + '). Se la confezione è stata chiusa o cambiata, chiedi al titolare.') : null;
   function messaggio(titolo, testo, classe) {
-    c.textContent = ''; const t = el('div', 'top ' + (classe || '')); t.appendChild(el('div', 'nome', titolo)); c.appendChild(t);
+    c.textContent = ''; const t = el('div', 'top ' + (classe || '')); t.appendChild(el('div', 'nome', titolo)); c.appendChild(t); { const a = avvisoRiserva(); if (a) t.appendChild(a); }
     const d = el('dl'); d.appendChild(el('dd', 'muto', testo)); c.appendChild(d);
   }
   function mostra(e) {
@@ -31,7 +36,7 @@ dl{margin:0;padding:12px 20px 18px}dt{color:#5d6b6a;font-size:14px;margin-top:10
     if (e.libero) return messaggio('QR libero', 'Questo QR' + (e.codice ? ' (' + e.codice + ')' : '') + ' non è collegato a nessuna confezione aperta. Se lo trovi su una confezione, la confezione non è registrata: non usarla e avvisa il responsabile.');
     const resta = new Date(e.scade_at).getTime() - Date.now(), cl = resta <= 0 ? 'scaduto' : resta <= 24 * 3600000 ? 'presto' : '';
     c.textContent = '';
-    const t = el('div', 'top ' + cl); t.appendChild(el('div', 'cod', (e.bar || '') + ' · ' + e.codice)); t.appendChild(el('div', 'nome', e.ingrediente));
+    const t = el('div', 'top ' + cl); t.appendChild(el('div', 'cod', (e.bar || '') + ' · ' + e.codice)); t.appendChild(el('div', 'nome', e.ingrediente)); { const a = avvisoRiserva(); if (a) t.appendChild(a); }
     t.appendChild(el('div', 'entro', 'Da usare entro')); t.appendChild(el('div', 'data', e.scade_il));
     if (cl === 'scaduto') t.appendChild(el('div', 'avviso', '⛔ SCADUTO: non usare, va eliminato'));
     else if (cl === 'presto') t.appendChild(el('div', 'avviso', '⚠️ Scade entro 24 ore'));
@@ -50,12 +55,15 @@ dl{margin:0;padding:12px 20px 18px}dt{color:#5d6b6a;font-size:14px;margin-top:10
       if (r.status === 404) return null; if (r.ok) return r.text();
     } catch (_) {}
     const r = await fetch(`https://raw.githubusercontent.com/${login}/${repo}/etichette/${f}?t=${Date.now()}`, { cache: 'no-store' });   // di riserva (si aggiorna entro qualche minuto)
+    const dt = Date.parse(r.headers.get('date') || '') || Date.now(), age = parseInt(r.headers.get('age') || '0', 10) || 0;
+    RISERVA = dt - age * 1000;   // ora della copia
     if (r.status === 404) return null; if (!r.ok) throw new Error('errore ' + r.status); return r.text();
   }
   async function vai() {
     const m = location.hash.match(/^#([0-9a-f]{24})\.([\w-]{20,})$/);
     if (!m) return messaggio('Etichetta non trovata', 'Inquadra di nuovo il QR attaccato alla confezione.');
     const login = location.hostname.split('.')[0], repo = location.pathname.split('/').filter(Boolean)[0];
+    RISERVA = null;
     try {
       const t = await scarica(login, repo, m[1]);
       if (!t) return mostra({ libero: true, codice: '', aggiornata: new Date().toISOString() });
